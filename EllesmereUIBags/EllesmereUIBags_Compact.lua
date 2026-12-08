@@ -54,8 +54,6 @@ local GetCatTitleSize = ns.GetCatTitleSize
 local GetOrCreateSlot = ns.GetOrCreateSlot
 local RenderButton = ns.RenderButton
 local ShowRecentClearButton = ns.ShowRecentClearButton
-local BuildSlotBuckets = ns.BuildSlotBuckets
-local BuildExpansionBuckets = ns.BuildExpansionBuckets
 local PlaceEmptyPad = ns.PlaceEmptyPad
 
 -- Height of a label band for a label font size (default: the bags' Category Title Size)
@@ -709,12 +707,12 @@ function ns.CompactBagsSection(name, items, kind, assignKey, keepEmpty, hint, re
     if zonesOn then
         if pin then zone = ZONE_PIN elseif assignKey then zone = ZONE_ASSIGN end
     end
-    local nested = (kind == "slot" or kind == "exp") and count > 0
+    local nested = (kind == "slot" or kind == "exp" or ns.RuleCats.IsGroupMode(kind)) and count > 0
     local hk = holdOn and (holdKey or ns.Hold.LABEL .. name)
     if nested or (hk and count == 0) then
         local buckets = items  -- no items: no buckets, only held ones
         if nested then
-            buckets = (kind == "slot") and BuildSlotBuckets(items) or BuildExpansionBuckets(items)
+            buckets = ns.RuleCats.NestBuckets(kind, items)
         end
         local keys
         if hk then buckets, keys = ns.Hold.Buckets("bags", hk, buckets, holdList, "items") end

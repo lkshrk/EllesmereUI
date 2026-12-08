@@ -448,6 +448,7 @@ local BAG_VIEW_INDEX = { all = 0, onebag = -1, multibag = -2 }
 -- shown view absent; in no defaults table). One of the three always shows: a
 -- profile that marks all three shows All Items.
 local function BagViewShown(key)
+    if key == "all" then return true end
     local hidden = BP().bagHiddenViews
     if type(hidden) ~= "table" or hidden[key] ~= true then return true end
     return key == "all" and hidden.onebag == true and hidden.multibag == true

@@ -35,6 +35,7 @@ local BAGS_DEFAULTS = {
         bagShowSetGearName    = false,
         bagSetNameFontSize    = 9,
         bagMergeDuplicates    = true,    -- every display
+        bagRulesTooltip       = false,
         bagSidebarCollapsed   = false,
         bagHideSidebarIconsCollapsed = false, -- on: collapsed = no icon strip, the expand arrow sits by the title
         bankSidebarCollapsed  = false,
@@ -66,6 +67,7 @@ local BAGS_DEFAULTS = {
         bagDefaultBagType     = (EllesmereUI.IS_FOREVER == true) and "multibag" or "all",
         bagDefaultOneBag      = false,   -- legacy; migrated to bagDefaultBagType
         bagNestByExpansion    = false,
+        -- bagDefaultGroupBy has no default: unset keeps each view's own nesting
         bankNestByExpansion   = false,
         bankGroupByCategory   = false,
         bankCategorySidebar   = false,
@@ -146,9 +148,11 @@ initFrame:SetScript("OnEvent", function(self)
                 ["Weapons / Trinkets"] = { groupName = "The Armory", groupNameCustom = true },
                 ["Armor"]              = { groupName = "The Armory", groupNameCustom = true },
                 ["Item Set Gear"]      = { groupName = "The Armory", groupNameCustom = true },
-                ["Consumables"]        = { groupName = "Adventure Prep", groupNameCustom = true },
-                ["Gear Enhancements"]  = { groupName = "Adventure Prep", groupNameCustom = true },
             }
+            if not EllesmereUI.IS_FOREVER then
+                p.bagCategoryState["Consumables"] = { groupName = "Adventure Prep", groupNameCustom = true }
+                p.bagCategoryState["Gear Enhancements"] = { groupName = "Adventure Prep", groupNameCustom = true }
+            end
             p.bagCategoryOrder = {
                 "Pinned Items",
                 "Recent Items",

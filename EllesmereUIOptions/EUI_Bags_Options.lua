@@ -558,6 +558,28 @@ initFrame:SetScript("OnEvent", function(self)
             ---------------------------------------------------------------------------
             _, h = W:SectionHeader(parent, "CATEGORIES", y); y = y - h
 
+            local function SidebarViewToggle(label, key)
+                return { type="toggle", text=label,
+                    getValue=function()
+                        local hidden = db.profile.bagHiddenViews
+                        return not hidden or not hidden[key]
+                    end,
+                    setValue=function(v)
+                        local hidden = db.profile.bagHiddenViews
+                        if type(hidden) ~= "table" then hidden = {}; db.profile.bagHiddenViews = hidden end
+                        if v then hidden[key] = nil else hidden[key] = true end
+                        local ns = BagsNS
+                        if ns and ns.EnsureSidebarSelection then ns.EnsureSidebarSelection() end
+                        if _G.EUI_Bags and _G.EUI_Bags.RefreshInventory then _G.EUI_Bags:RefreshInventory() end
+                    end }
+            end
+            _, h = W:DualRow(parent, y, SidebarViewToggle(EllesmereUI.L("Show OneBag in Sidebar"), "onebag"),
+                SidebarViewToggle(EllesmereUI.L("Show MultiBag in Sidebar"), "multibag")); y = y - h
+            _, h = W:DualRow(parent, y, SidebarViewToggle(EllesmereUI.L("Show Pinned Items in Sidebar"), "pinned"),
+                SidebarViewToggle(EllesmereUI.L("Show Recent Items in Sidebar"), "recent")); y = y - h
+            _, h = W:DualRow(parent, y, SidebarViewToggle(EllesmereUI.L("Show Reagent Bag in Sidebar"), "reagent"),
+                EllesmereUI.BlankRowCfg()); y = y - h
+
             -- Show Pinned Items | Show Recent Items (each with inline cog for OneBag)
             local pinRecRow
             pinRecRow, h = W:DualRow(parent, y,
@@ -665,66 +687,15 @@ initFrame:SetScript("OnEvent", function(self)
                 })
             end
 
-            -- Enabled Categories | Hide Categories with 0 Items
-            local catRow
-            catRow, h = W:DualRow(parent, y,
-                { type="label", text="Enabled Categories" },
+            _, h = W:DualRow(parent, y,
                 { type="toggle", text="Hide Categories with 0 Items",
                   getValue=function() return db.profile.bagHideEmptyCategories ~= false end,
                   setValue=function(v)
                       db.profile.bagHideEmptyCategories = v
                       if _G.EUI_Bags and _G.EUI_Bags.RefreshInventory then _G.EUI_Bags:RefreshInventory() end
-                  end }
+                  end },
+                EllesmereUI.BlankRowCfg()
             ); y = y - h
-
-            -- Enabled Categories dropdown (left side)
-            if not EllesmereUI._prebuilding then
-                -- Function, not a static table: re-evaluated on every menu open, so the
-                -- list follows split-mode toggles and set changes without a page rebuild.
-                local function BuildCatItems()
-                    local catItems = {}
-                    local mgr = _G.EUI_CategoryManager
-                    if mgr then
-                        -- The categories that can be turned off (the sidebar's Delete
-                        -- turns off the same default ones)
-                        for _, cat in ipairs(mgr:GetCategories()) do
-                            if mgr:CanDisableCategory(cat) then
-                                catItems[#catItems + 1] = { key = cat._defaultName, label = cat.name }
-                            end
-                        end
-                    end
-                    return catItems
-                end
-
-                if #BuildCatItems() > 0 then
-                    local leftRgn = catRow._leftRegion
-                    local cbDD, cbDDRefresh = EllesmereUI.BuildVisOptsCBDropdown(
-                        leftRgn, 210, leftRgn:GetFrameLevel() + 2,
-                        BuildCatItems,
-                        function(defName)
-                            local dc = db.profile.bagDisabledCategories
-                            return not (dc and dc[defName])
-                        end,
-                        function(defName, v)
-                            if not db.profile.bagDisabledCategories then db.profile.bagDisabledCategories = {} end
-                            if v then
-                                db.profile.bagDisabledCategories[defName] = nil
-                            else
-                                db.profile.bagDisabledCategories[defName] = true
-                            end
-                            if _G.EUI_Bags and _G.EUI_Bags.RefreshInventory then
-                                C_Timer.After(0.1, function()
-                                    if _G.EUI_Bags:IsVisible() then _G.EUI_Bags:RefreshInventory() end
-                                end)
-                            end
-                            EllesmereUI:RefreshPage()
-                        end, nil, 10, true, nil, nil, { undo = true })
-                    PP.Point(cbDD, "RIGHT", leftRgn, "RIGHT", -20, 0)
-                    leftRgn._control = cbDD
-                    leftRgn._lastInline = nil
-                    EllesmereUI.RegisterWidgetRefresh(cbDDRefresh)
-                end
-            end
 
             -- Hide 'Add Category' Tab | Split Set Gear by Set (+ inline cog: set sections)
             local splitRow
@@ -843,6 +814,34 @@ initFrame:SetScript("OnEvent", function(self)
                       end },
                 },
             })
+
+            do
+                local RC = BagsNS.RuleCats
+                local gbValues, gbOrder = { off = EllesmereUI.L("Off"), _noLoc = true }, { "off" }
+                for _, m in ipairs(RC.VisibleGroupModes()) do
+                    gbValues[m] = RC.GroupByLabel(m)
+                    gbOrder[#gbOrder + 1] = m
+                end
+                _, h = W:DualRow(parent, y,
+                    { type="dropdown", text="Group Every Category By",
+                      tooltip="Splits every category into sub-groups. A category's own Group by setting overrides this.",
+                      values=gbValues, order=gbOrder,
+                      getValue=function() return RC.DefaultGroupBy() or "off" end,
+                      setValue=function(v)
+                          local mode = v ~= "off" and v or nil
+                          local mgr = _G.EUI_CategoryManager
+                          if mgr and mgr.SetDefaultGroupBy then
+                              mgr:SetDefaultGroupBy(mode)
+                          else
+                              db.profile.bagDefaultGroupBy = mode
+                          end
+                          EllesmereUI:RefreshPage()
+                      end },
+                    EllesmereUI.BlankRowCfg()
+                ); y = y - h
+            end
+
+            if EllesmereUI._BuildBagRuleCats then y = EllesmereUI._BuildBagRuleCats(parent, y) end
 
             if not bagList then
                 ---------------------------------------------------------------------------
@@ -1188,6 +1187,17 @@ initFrame:SetScript("OnEvent", function(self)
                     },
                 })
             end
+
+            _, h = W:DualRow(parent, y,
+                { type="toggle", text=EllesmereUI.L("Allow Tooltip Text in Rules"),
+                  tooltip=EllesmereUI.L("Lets the tt keyword in search and rule categories read item tooltips. Slower, and depends on your game language."),
+                  getValue=function() return db.profile.bagRulesTooltip == true end,
+                  setValue=function(v)
+                      db.profile.bagRulesTooltip = v and true or false
+                      if _G.EUI_Bags and _G.EUI_Bags.RulesTooltipChanged then _G.EUI_Bags.RulesTooltipChanged() end
+                  end },
+                EllesmereUI.BlankRowCfg()
+            ); y = y - h
 
             -- Junk Item Visuals | Quality Item Border
             local junkRow

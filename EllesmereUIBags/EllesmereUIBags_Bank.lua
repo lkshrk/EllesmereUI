@@ -128,6 +128,7 @@ if Enum and Enum.BagIndex then
         end
     end
 end
+ns.BankBagIDs = { CHARACTER_BANK_BAGS, WARBAND_BANK_BAGS }
 
 local function GetCharacterBankTabs()
     local tabs = {}
@@ -1800,16 +1801,10 @@ end
 --  real expansion ID. A bank holds years of gear, so that misfiles most of it --
 --  here the expansion ID from C_Item.GetItemInfo always wins.
 -------------------------------------------------------------------------------
-local EXPANSION_ID_OVERRIDES = {
-    [180653] = 11,
-}
-
 local function GetItemExpansionIDFromLink(itemLink)
     if not itemLink then return nil end
-    local itemID = tonumber(itemLink:match("item:(%d+)")) or tonumber(itemLink:match("keystone:(%d+)"))
-    if itemID and EXPANSION_ID_OVERRIDES[itemID] then
-        return EXPANSION_ID_OVERRIDES[itemID]
-    end
+    local override = ns.Rules.ExpansionOverride(itemLink)
+    if override then return override end
     if C_Item and C_Item.GetItemInfo then
         local _, _, _, _, _, _, _, _, _, _, _, _, _, _, expID = C_Item.GetItemInfo(itemLink)
         return expID
@@ -1942,6 +1937,9 @@ local function BuildBankBuckets(slotList, mode)
             k, label, isOther = GetSubTypeBucket(link)
         elseif mode == "slot" then
             k, label, isOther = GetSlotBucket(link)
+        elseif mode ~= "expansion" then
+            k, label = ns.SubBucketKey(mode, link)
+            isOther = k == ns.RuleCats.OTHER
         else
             k, label = GetExpansionBucketKeyAndLabel(link)
             isOther = (k == EXP_KEY_UNKNOWN)
@@ -1963,7 +1961,7 @@ local function BuildBankBuckets(slotList, mode)
         if a.isOther ~= b.isOther then return b.isOther end
         if a.isEmpty or a.isOther then return a.label < b.label end
         if mode == "type" then return a.label < b.label end
-        if mode == "slot" or mode == "set" then return a.key < b.key end
+        if mode ~= "expansion" then return a.key < b.key end
         return a.key > b.key   -- expansion: newest first
     end)
     return list
@@ -1985,9 +1983,13 @@ local CATEGORY_DETAIL_MODE = {
     ["Miscellaneous"]      = "type",
 }
 
-local function DetailModeForCategory(cat)
+-- group: the selected merged group, whose group-by replaces its members'
+local function DetailModeForCategory(cat, group)
+    local CM = _G.EUI_CategoryManager
+    local gb = cat and CM and CM.GroupByFor and CM:GroupByFor(cat, group)
+    if gb then return ns.RuleCats.BankDetailMode(gb) end
     -- Nested set gear splits by set, the way the bags nest them
-    if cat and cat.isSetGear and not cat.isEquipSet and _G.EUI_CategoryManager:FoldSetChildren(true) then
+    if cat and cat.isSetGear and not cat.isEquipSet and CM:FoldSetChildren(true) then
         return "set"
     end
     return CATEGORY_DETAIL_MODE[cat and cat._defaultName or ""]
@@ -2417,7 +2419,7 @@ function EUI_Bank:RefreshBank()
         if not hasSearch then return true end
         local info = C_Container.GetContainerItemInfo(bagID, slot)
         if not info then return false end
-        EUI_Bags.ApplyBindKeyword(info, bagID, slot)
+        EUI_Bags.ApplySearchRule(info, bagID, slot)
         return not info.isFiltered
     end
 
@@ -2467,11 +2469,11 @@ function EUI_Bank:RefreshBank()
 
     -- Header depth: 0 = expansion (or the outermost level in use), 1 = category,
     -- 2 = the detail split inside a category. key: the group's hold key; count: items, never pads.
-    local function EmitHeader(label, count, depth, key)
+    local function EmitHeader(label, count, depth, key, catKey)
         headerIdx = headerIdx + 1
         local indent = depth * 12
         _layout[#_layout + 1] = {
-            isHeader = true, depth = depth, headerIdx = headerIdx,
+            isHeader = true, depth = depth, headerIdx = headerIdx, catKey = catKey,
             label = label .. " (" .. count .. ")", name = label,
             x = startX + indent, y = curY, w = gridW - indent,
         }
@@ -2499,8 +2501,8 @@ function EUI_Bank:RefreshBank()
     -- nothing, and at three levels deep that noise adds up fast.
     -- key: the category's group key while held; a held split keeps its buckets
     local function LayoutCategoryBucket(cb, depth, key)
-        EmitHeader(cb.label, #cb.slots, depth, key)
-        local mode = DetailModeForCategory(cb.cat)
+        EmitHeader(cb.label, #cb.slots, depth, key, ns.BankDropKey(cb.cat))
+        local mode = DetailModeForCategory(cb.cat, _catSel and _catSel.group)
         if key then
             local buckets = mode and BuildBankBuckets(cb.slots, mode)
             local split = buckets ~= nil and #buckets >= 2
@@ -2662,7 +2664,7 @@ function EUI_Bank:RefreshBank()
                 for slot = 1, tab.numSlots do
                     local info = C_Container.GetContainerItemInfo(tab.bagID, slot)
                     if info then used = used + 1 end
-                    EUI_Bags.ApplyBindKeyword(info, tab.bagID, slot)
+                    EUI_Bags.ApplySearchRule(info, tab.bagID, slot)
                     -- use native search filter so type keywords work too
                     if not hasSearch or (info and not info.isFiltered) then
                         visibleSlots[#visibleSlots + 1] = { slot = slot, _cachedInfo = info }
@@ -2768,7 +2770,7 @@ function EUI_Bank:RefreshBank()
             for slot = 1, tab.numSlots do
                 local info = C_Container.GetContainerItemInfo(tab.bagID, slot)
                 if info then used = used + 1 end
-                EUI_Bags.ApplyBindKeyword(info, tab.bagID, slot)
+                EUI_Bags.ApplySearchRule(info, tab.bagID, slot)
                 allSlots[#allSlots + 1] = { slot = slot, _cachedInfo = info }
             end
             local visibleSlots = allSlots
@@ -3027,6 +3029,7 @@ function EUI_Bank:RefreshBank()
                 if forever then ns.SetForeverBagSectionColors(hdr._label, hdr._line, d) end
                 hdr._label:SetText(entry.label)
                 hdr:Show()
+                if entry.catKey and ns.RegisterDropTarget then ns.RegisterDropTarget("bank", hdr, entry.catKey) end
                 end -- compact label vs grid header
             elseif entry.isRow then
                 local btn = GetOrCreateBankRow(rowIdx + 1)
@@ -3054,6 +3057,7 @@ function EUI_Bank:RefreshBank()
             end
         end
         rendered = batchEnd
+        if ns.DropTargetsSync then ns.DropTargetsSync() end
     end
 
     -- Hide pooled slots and rows this refresh did not use
@@ -3066,6 +3070,7 @@ function EUI_Bank:RefreshBank()
 
     -- Render first batch immediately (same frame) so item moves don't blink.
     -- Remaining batches deferred via OnUpdate for large refreshes (tab open).
+    if ns.ClearDropTargets then ns.ClearDropTargets("bank") end
     RenderBatch()
     if not EUI_Bank._batchFrame then
         EUI_Bank._batchFrame = CreateFrame("Frame")
@@ -3643,8 +3648,10 @@ function BuildBankSidebar()
             if not bs or collapsed then return end
             -- Expand only under the selected category, or under a selected group
             -- that this category belongs to. Nested sets always show, as in the bags.
-            local open = _catSel and (_catSel.key == key
-                or (_catSel.group and _catSel.group == cat.groupName))
+            local inGroup = _catSel and _catSel.group and _catSel.group == cat.groupName
+            -- the open group's group-by (own or the default) lays out its pane, so its members list no splits
+            if inGroup and _G.EUI_CategoryManager:GroupByFor(nil, _catSel.group) then return end
+            local open = _catSel and (_catSel.key == key or inGroup)
             if not open and DetailModeForCategory(cat) ~= "set" then return end
             for _, b in ipairs(bs) do
                 RenderSidebarEntry(nil, b.label, b.icon or cat.icon or 134400, #b.slots,
@@ -4010,6 +4017,23 @@ EUI_Bank:SetScript("OnHide", function()
         _G.EUI_Bags:RefreshInventory()
     end
 end)
+
+do
+    function ns.BankDropKey(cat)
+        local CM = _G.EUI_CategoryManager
+        local key = cat and cat._defaultName
+        if not key or not CM then return nil end
+        local i = CM:IndexOf(key)
+        return i and CM:CanAssignToCategory(i) and key or nil
+    end
+
+    ns.WatchDropCursor(EUI_Bank, function()
+        if ns.DropTargetsSync then ns.DropTargetsSync() end
+    end)
+    EUI_Bank:HookScript("OnHide", function()
+        if ns.ClearDropTargets then ns.ClearDropTargets("bank"); ns.DropTargetsSync() end
+    end)
+end
 
 -------------------------------------------------------------------------------
 --  Loader (deferred init)

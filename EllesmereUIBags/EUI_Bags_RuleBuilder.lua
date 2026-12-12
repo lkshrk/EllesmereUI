@@ -32,6 +32,7 @@ local LABELS = {
     auction = EllesmereUI.L("Auction Price"),
     maxstack = EllesmereUI.L("Max Stack"),
     equipset = EllesmereUI.L("Equipment Set"),
+    list = EllesmereUI.L("Item List"),
     itemset = EllesmereUI.L("Item Set"),
     has = EllesmereUI.L("Has"),
     category = EllesmereUI.L("Category"),

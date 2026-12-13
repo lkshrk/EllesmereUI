@@ -244,6 +244,31 @@ function EUI_Bags:WarmSlotPool(msBudget)
     return true
 end
 
+local function CursorItem()
+    local cursorType, itemID = GetCursorInfo()
+    if cursorType == "item" then return itemID end
+end
+
+function ns.CursorHoldsBag()
+    local itemID = CursorItem()
+    local equipLoc = itemID and select(4, C_Item.GetItemInfoInstant(itemID))
+    return equipLoc == "INVTYPE_BAG" or equipLoc == "INVTYPE_QUIVER"
+end
+
+-- The cursor item into bagID's first free slot; false when the cursor holds no item.
+function ns.PutCursorItemInBag(bagID)
+    if not CursorItem() then return false end
+    local n = C_Container.GetContainerNumSlots(bagID)
+    for slot = 1, n do
+        if not C_Container.GetContainerItemInfo(bagID, slot) then
+            C_Container.PickupContainerItem(bagID, slot)
+            return true
+        end
+    end
+    if n > 0 and UIErrorsFrame and ERR_BAG_FULL then UIErrorsFrame:AddMessage(ERR_BAG_FULL, 1, 0.1, 0.1) end
+    return true
+end
+
 local function GetOrCreateBagSlot(idx)
     if bagSlots[idx] then return bagSlots[idx] end
     local slotParent = ns.CreateFrame("Frame", nil, EUI_BagsWindow)
@@ -263,14 +288,18 @@ local function GetOrCreateBagSlot(idx)
     CreateInsetBorder(btn, true)
     SetInsetBorderColor(btn, 0.25, 0.25, 0.25, 1)
 
-    -- Drag-and-drop: equip a bag into this slot, or swap it with the
-    -- equipped bag on the cursor
     local function TrySwapBag(self)
-        if InCombatLockdown() then return end
-        if not CursorHasItem() then return end
+        if not W.source:Live() then return end
         local bagID = self:GetID()
-        if bagID == 0 then return end  -- can't replace backpack
-        PutItemInBag(C_Container.ContainerIDToInventoryID(bagID))
+        if bagID ~= 0 and ns.CursorHoldsBag() then
+            if not InCombatLockdown() then
+                PutItemInBag(C_Container.ContainerIDToInventoryID(bagID))
+            elseif UIErrorsFrame and ERR_NOT_IN_COMBAT then
+                UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1)
+            end
+            return
+        end
+        ns.PutCursorItemInBag(bagID)
     end
     btn:SetScript("OnReceiveDrag", ns.WinScript(TrySwapBag))
     btn:HookScript("OnClick", ns.WinScript(TrySwapBag))

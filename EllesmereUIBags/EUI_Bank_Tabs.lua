@@ -220,7 +220,13 @@ local function BuildBankBagsWindow(win)
     bagsWin:SetPoint("BOTTOMRIGHT", bank._bagsBtn, "TOPRIGHT", 0, 2)
 
     local function PickupBag(self)
-        if self.bought and win.source:Live() then C_Container.PickupContainerItem(BANK_BAG_SLOTS, self.bagSlot) end
+        if not (self.bought and win.source:Live()) then return end
+        local cursorType = GetCursorInfo()
+        if cursorType and cursorType ~= "item" then return end
+        local bag = Enum.BagIndex.CharacterBankTab_1 + self.bagSlot - 1
+        if ns.CursorHoldsBag() or not ns.PutCursorItemInBag(bag) then
+            C_Container.PickupContainerItem(BANK_BAG_SLOTS, self.bagSlot)
+        end
     end
     local slots = {}
     local function BagSlot(idx)

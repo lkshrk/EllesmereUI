@@ -38,6 +38,7 @@ end
 function ns.BagsSource()
     return setmetatable({}, BagsSource)
 end
+ns.BagsSourceProto = BagsSource
 
 local BAG_VIEW_LABELS = { all = "All Items", onebag = "OneBag", multibag = "MultiBag" }
 local views = {}

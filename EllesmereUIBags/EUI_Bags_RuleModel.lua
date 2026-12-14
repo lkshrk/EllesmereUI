@@ -55,14 +55,16 @@ function Model.Pending(mgr, key, seed, win)
     local p
     if key == nil then
         p = { name = seed and seed.name or "", icon = seed and seed.icon or DEFAULT_ICON, rule = "",
-              prio = NewPrio(), block = {}, user = true, prioOK = true, gbOK = win ~= nil }
+              prio = NewPrio(), block = {}, user = true, ruled = true, prioOK = true, gbOK = win ~= nil }
     else
         local idx, cat = mgr:IndexOf(key)
         if not idx then return nil end
-        p = { key = key, name = cat.name or "", icon = cat.icon, rule = ns.RuleCats.ShownText(mgr, cat.rule or ""),
+        p = { key = key, name = cat.name or "", icon = cat.icon,
+              rule = ns.RuleCats.ShownText(mgr, cat.rule or cat.defaultRule or ""),
               prio = mgr:GetPriority(idx) or NewPrio(), block = CopySet(mgr:BlockedSet(key)),
               user = cat.isUserCreated and true or false, prioOK = ns.RuleCats.CanSetPriority(cat),
-              gv = cat.gv, gbOK = win ~= nil and mgr:CanSetGroupBy(cat) }
+              gv = cat.gv, gbOK = win ~= nil and mgr:CanSetGroupBy(cat), defaultRule = cat.defaultRule }
+        p.ruled = p.user or p.defaultRule ~= nil
         if p.gbOK then p.groupBy = mgr:OwnGroupBy(win, cat) end
     end
     p.orig = { name = p.name, icon = p.icon, rule = p.rule, prio = p.prio, block = CopySet(p.block),
@@ -72,7 +74,11 @@ end
 
 -- err (a parse error table or a message) or nil, rule; positions count in the untrimmed text.
 function Model.RuleError(p)
-    if not p.user or Trim(p.rule) == "" then return nil, nil end
+    if not (p.user or p.defaultRule) then return nil, nil end
+    if Trim(p.rule) == "" then
+        if p.defaultRule then return EllesmereUI.L("Enter a rule, or reset it to the default.") end
+        return nil, nil
+    end
     local Rules = ns.Rules
     local ok, rule, err = pcall(Rules.Compile, p.rule, Rules.GRAMMAR)
     if not ok then return tostring(rule) end
@@ -92,6 +98,11 @@ local function CanonRule(text)
     return c or nil
 end
 
+-- Whether p is a built-in whose rule reads as its default.
+function Model.IsDefault(p)
+    return p.defaultRule ~= nil and Trim(p.rule) == p.defaultRule
+end
+
 -- Whether p's rule has a category: term naming p itself, by its pending name or its key.
 function Model.NamesItself(p)
     local name = type(p.name) == "string" and ns.Rules.Lower(Trim(p.name))
@@ -105,11 +116,12 @@ end
 
 -- The name of another category whose rule means the same as p's, or nil.
 function Model.SameRule(mgr, p)
-    if not mgr or not p.user then return nil end
+    if not mgr or not p.ruled then return nil end
     local mine = CanonRule(ns.RuleCats.StoredText(mgr, p.rule))
     if not mine then return nil end
     for _, cat in ipairs(mgr:GetCategories()) do
-        if cat.rule and cat._defaultName ~= p.key and CanonRule(cat.rule) == mine then return cat.name end
+        local rule = cat.rule or cat.defaultRule
+        if rule and cat._defaultName ~= p.key and CanonRule(rule) == mine then return cat.name end
     end
 end
 
@@ -139,12 +151,14 @@ function Model.Commit(mgr, p, win)
         if name ~= o.name then ns.RenameCategoryByKey(key, name) end
         if p.icon ~= o.icon and p.icon ~= nil then mgr:SetCategoryIcon(mgr:IndexOf(key), p.icon) end
     end
-    if p.user then
+    if p.ruled then
         local text = Trim(p.rule)
         if text ~= Trim(o.rule) or (tonumber(p.gv) or 0) > ns.Rules.GRAMMAR then
             local okR, e = mgr:SetCategoryRule(key, text)
             if not okR then return nil, e end
         end
+    end
+    if p.user then
         for id in pairs(p.block) do
             if not o.block[id] then mgr:SetBlocked(key, id, true) end
         end
@@ -286,24 +300,29 @@ function Model.ModeBlock(cur, k, rule, builderBad)
     return nil
 end
 
--- Sets item.catIdx (where win files it now) and item.junk on each item.
+-- Sets item.catIdx (where win files it now), item.junk and item.junkShown (junk the shown Junk takes) on each item.
 function Model.Classify(mgr, items, win)
+    local _, junkCat = mgr:IndexOf(mgr.JUNK_KEY)
+    local junkShown = junkCat ~= nil and not mgr:IsCategoryOff(junkCat, win and win.key or "bags")
     mgr:PassIn(win, function()
         for i = 1, #items do
             local it = items[i]
             it.catIdx = mgr:ClassifyItem(it.link, it.itemID, it.bag, it.slot, it.quality, nil, it.info)
             it.junk = mgr:IsJunk(it.itemID, it.quality) and true or false
+            it.junkShown = it.junk and junkShown
         end
     end)
 end
 
-local function CountMatches(items, rule, block, ctx, mark)
+local function CountMatches(items, rule, block, ctx, builtin, mark)
     local Rules = ns.Rules
     local n = 0
     for i = 1, #items do
         local it = items[i]
         local m = false
-        if rule and not it.junk and not (it.itemID and block and block[it.itemID]) then
+        local junk = it.junk
+        if builtin then junk = it.junkShown end
+        if rule and not junk and not (it.itemID and block and block[it.itemID]) then
             m = Rules.Match(rule, Rules.Context(ctx, it.link, it.itemID, it.bag, it.slot, it.quality, nil, it.info)) == true
         end
         if mark then it.match = m end
@@ -312,11 +331,11 @@ local function CountMatches(items, rule, block, ctx, mark)
     return n
 end
 
--- Sets item.match on each classified item; returns the match count.
-function Model.Match(items, rule, block, ctx)
-    return CountMatches(items, rule, block, ctx, true)
+-- Sets item.match on each classified item; returns the match count. builtin: junk only Junk shows is left out.
+function Model.Match(items, rule, block, ctx, builtin)
+    return CountMatches(items, rule, block, ctx, builtin, true)
 end
 
 function Model.Count(items, rule, block, ctx)
-    return CountMatches(items, rule, block, ctx, false)
+    return CountMatches(items, rule, block, ctx, false, false)
 end

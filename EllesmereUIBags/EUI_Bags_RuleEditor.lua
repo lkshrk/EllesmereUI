@@ -829,6 +829,19 @@ local function Build()
         local key = E.p and E.p.key
         if key then ns.ShowRuleCatExport({ key }, E.win) end
     end)
+    E.lists = UI.Button(popup, EllesmereUI.L("Lists..."), false, "BOTTOMLEFT", popup, "BOTTOMLEFT", PAD, 18)
+    E.lists:SetScript("OnClick", function()
+        ns.ShowItemLists(E.popup, E.dimmer, function()
+            if not (E.dimmer:IsShown() and E.p) then return end
+            if E.mode == "visual" and E.builder then E.builder:Layout() end
+            Validate()
+            SchedulePreview()
+        end)
+    end)
+    E.lists:SetScript("OnEnter", function(self)
+        EUI.ShowWidgetTooltip(self, EllesmereUI.L("Named item lists that rules can test with the list field."))
+    end)
+    E.lists:SetScript("OnLeave", function() EUI.HideWidgetTooltip() end)
 
     local function OnDataChanged()
         if E.dimmer:IsShown() and E.p and E.p.user then SchedulePreview(true) end
@@ -877,6 +890,13 @@ function ns.OpenRuleEditor(catKey, opts)
     E.cancel._resetAnim()
     E.export._resetAnim()
     E.export:SetShown(p.user and catKey ~= nil)
+    E.lists:SetShown(p.user)
+    E.lists:ClearAllPoints()
+    if E.export:IsShown() then
+        E.lists:SetPoint("LEFT", E.export, "RIGHT", 12, 0)
+    else
+        E.lists:SetPoint("BOTTOMLEFT", E.popup, "BOTTOMLEFT", PAD, 18)
+    end
     E.ruleBox:SetText(Model.Escape(p.rule))
     E.dimmer:SetFrameLevel(100)
     E.dimmer:Show()

@@ -549,10 +549,18 @@ local _setGearLookup = {}
 local _setNames = {}
 -- WoW Forever: itemID -> setID of the sets' items, refilled each pass
 local _foreverSetItems = {}
+-- "bag*1000+slot" -> every set holding it (setIDs), and the itemID form on WoW Forever
+local _setAll, _foreverSetAll = {}, {}
+local _setAllNames = {}
+-- Frame time of the last build: the rules' set fields reuse it within a frame
+local _setGearBuiltAt
 
 local function BuildSetGearLookup()
+    _setGearBuiltAt = GetTime()
     wipe(_setGearLookup)
     wipe(_setNames)
+    wipe(_setAll)
+    wipe(_setAllNames)
     -- Names only feed the on-item label; skip the API calls when it's off
     local wantNames = ns.AnyWindowCfg("bagShowSetGearName") == true
     local setIDs = C_EquipmentSet.GetEquipmentSetIDs()
@@ -560,7 +568,7 @@ local function BuildSetGearLookup()
     -- WoW Forever crashes the client inside GetItemLocations for some sets:
     -- there the sets' item IDs are matched against the container slots instead.
     local foreverItems = EllesmereUI.IS_FOREVER and _foreverSetItems
-    if foreverItems then wipe(foreverItems) end
+    if foreverItems then wipe(foreverItems); wipe(_foreverSetAll) end
     for _, setID in ipairs(setIDs) do
         if wantNames then
             _setNames[setID] = C_EquipmentSet.GetEquipmentSetInfo(setID)
@@ -569,8 +577,11 @@ local function BuildSetGearLookup()
         local ids = foreverItems and C_EquipmentSet.GetItemIDs(setID)
         if ids then
             for _, itemID in pairs(ids) do
-                if type(itemID) == "number" and itemID > 0 and not foreverItems[itemID] then
-                    foreverItems[itemID] = setID
+                if type(itemID) == "number" and itemID > 0 then
+                    if not foreverItems[itemID] then foreverItems[itemID] = setID end
+                    local all = _foreverSetAll[itemID]
+                    if not all then all = {}; _foreverSetAll[itemID] = all end
+                    if all[#all] ~= setID then all[#all + 1] = setID end
                 end
             end
         end
@@ -581,6 +592,9 @@ local function BuildSetGearLookup()
                     if data.isBags then
                         local key = data.bag * 1000 + data.slot
                         if not _setGearLookup[key] then _setGearLookup[key] = setID end
+                        local all = _setAll[key]
+                        if not all then all = {}; _setAll[key] = all end
+                        if all[#all] ~= setID then all[#all + 1] = setID end
                     end
                 end
             end
@@ -590,8 +604,12 @@ local function BuildSetGearLookup()
         -- Every container the client knows (bags, bank, keyring); a closed bank reads empty.
         for _, bag in pairs(Enum.BagIndex) do
             for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-                local setID = foreverItems[C_Container.GetContainerItemID(bag, slot) or 0]
-                if setID then _setGearLookup[bag * 1000 + slot] = setID end
+                local itemID = C_Container.GetContainerItemID(bag, slot) or 0
+                local setID = foreverItems[itemID]
+                if setID then
+                    _setGearLookup[bag * 1000 + slot] = setID
+                    _setAll[bag * 1000 + slot] = _foreverSetAll[itemID]
+                end
             end
         end
     end
@@ -601,6 +619,25 @@ end
 function CategoryManager:GetSetGearLookup()
     BuildSetGearLookup()
     return _setGearLookup
+end
+
+-- Lowercased names of every equipment set holding the slot's item; nil when none
+function CategoryManager:GetSetNamesAt(bag, slot)
+    if not (bag and slot) then return nil end
+    if _setGearBuiltAt ~= GetTime() then BuildSetGearLookup() end
+    local key = bag * 1000 + slot
+    local ids = _setAll[key]
+    if not ids then return nil end
+    local names = _setAllNames[key]
+    if not names then
+        names = {}
+        for _, sid in ipairs(ids) do
+            local n = C_EquipmentSet.GetEquipmentSetInfo(sid)
+            if n then names[#names + 1] = ns.Rules.Lower(n) end
+        end
+        _setAllNames[key] = names
+    end
+    return names
 end
 
 -- Manual overrides: itemID -> classID
@@ -1859,6 +1896,7 @@ end
 function CategoryManager:OnEquipmentSetsChanged()
     self._categories = nil
     self._setCatsRetried = nil
+    ns.Rules.Bump("sets")
 end
 
 -- Split mode: do the set categories fold into Item Set Gear's section in win (By Set, Nested)?

@@ -49,14 +49,13 @@ local BAGS_DEFAULTS = {
         bagCountFontSize      = 11,
         bagSlotCountFormat    = "used_total",
         bagSlotCountInFooter  = false,
-        bagSeparateReagentSlots = false,
-        bagSeparateFifthSlot  = false,
         itemlevelFontSize     = 12,
         showItemlevelInBags   = true,
         showUpgradeIndicator  = true,
         bagShowTrackRank      = false,
         itemlevelUseCustomColor = false,
         bagHideEmptyCategories = true,
+        bagHideEmptyInSidebar = true,
         bagCategorizeReagents = false,
         bagSplitSetGearBySet  = false,
         bagSetSectionsSeparate = false,  -- each set its own section (false = under Item Set Gear)
@@ -74,7 +73,7 @@ local BAGS_DEFAULTS = {
         bagShowRecentItems    = EllesmereUI.IS_FOREVER ~= true,   -- off on WoW Forever
         bagPinnedInOneBag     = true,
         bagHidePinnedInCategories = true,
-        bagDimPinnedInOneBag  = false,   -- Dim Items in OneBag/MultiBag (the Pinned Items cog)
+        bagDimPinnedInOneBag  = false,   -- Dim Items in All Bags / All Bank Tabs (the Pinned Items cog)
         bagRecentInOneBag     = false,
         bagShowRecentClear    = false,
         bagRecentNewOnly      = false,   -- Recent Items: only items not carried before (gear, mail, trade always)
@@ -101,12 +100,9 @@ local BAGS_DEFAULTS = {
         -- Show Coins: the coins the gold summary shows, "gold" | "silver" (gold and silver) |
         -- "copper" (all three); Gold and Silver on WoW Forever
         bagGoldCoins          = (EllesmereUI.IS_FOREVER == true) and "silver" or "gold",
-        -- "all" | "onebag" | "multibag"; MultiBag on WoW Forever
+        -- "all" | "multibag"; All Bags on WoW Forever
         bagDefaultBagType     = (EllesmereUI.IS_FOREVER == true) and "multibag" or "all",
-        bagDefaultOneBag      = false,   -- legacy; migrated to bagDefaultBagType
         bagNestByExpansion    = false,
-        bankGroupByCategory   = false,
-        bankCategorySidebar   = false,
         bankHideTabsInSidebar = false,
         bankHideEmptyWhenNested = false,
         bagArmoryGroupBySlot  = false,

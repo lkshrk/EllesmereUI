@@ -970,7 +970,8 @@ local function Switch(root, text, get, set, tip)
 end
 local function AddPinnedOptions(root)
     local p = WP()
-    Switch(root, EllesmereUI.L("Show in OneBag/MultiBag"),
+    local bank = OnBank()
+    Switch(root, bank and EllesmereUI.L("Show in All Bank Tabs") or EllesmereUI.L("Show in All Bags"),
         function() return p.bagPinnedInOneBag ~= false end,
         function(v) p.bagPinnedInOneBag = v end, SyncTip("categories"))
     Switch(root, EllesmereUI.L("Hide Items in Their Categories"),
@@ -978,7 +979,7 @@ local function AddPinnedOptions(root)
         function(v) p.bagHidePinnedInCategories = v end,
         SyncTip("categories", EllesmereUI.L("Pinned items also leave Recent Items.")))
     if p.bagPinnedInOneBag ~= false then
-        Switch(root, EllesmereUI.L("Dim Items in OneBag/MultiBag"),
+        Switch(root, bank and EllesmereUI.L("Dim Items in All Bank Tabs") or EllesmereUI.L("Dim Items in All Bags"),
             function() return p.bagDimPinnedInOneBag == true end,
             function(v) p.bagDimPinnedInOneBag = v end, SyncTip("categories"))
     end
@@ -1024,12 +1025,6 @@ end
 local BADGE_SIZES = { 8, 10, 12, 14, 16, 18, 20, 22, 24 }
 local function AddReagentOptions(root)
     local p = BP()
-    if not EllesmereUI.IS_FOREVER then
-        Switch(root, EllesmereUI.L("Separate Reagent Slots"),
-            function() return p.bagSeparateReagentSlots == true end,
-            function(v) p.bagSeparateReagentSlots = v end,
-            EllesmereUI.L("Shows the reagent bag's slots in their own section."))
-    end
     Switch(root, EllesmereUI.L("Categorize Reagent Bag Items"),
         function() return p.bagCategorizeReagents == true end,
         function(v) p.bagCategorizeReagents = v end,
@@ -1055,7 +1050,7 @@ end
 
 local function AddRecentOptions(root)
     local p = BP()
-    Switch(root, EllesmereUI.L("Show in OneBag/MultiBag"),
+    Switch(root, EllesmereUI.L("Show in All Bags"),
         function() return p.bagRecentInOneBag == true end,
         function(v) p.bagRecentInOneBag = v end)
     Switch(root, EllesmereUI.L("Show Clear Button"),
@@ -1104,6 +1099,12 @@ local function FillMenu(root, row)
         ns.Reagents.AddMenu(root)
         return
     end
+    if key == "cats:empty" then
+        local p = WP()
+        Switch(root, EllesmereUI.L("Hide in Sidebar"), function() return p.bagHideEmptyInSidebar ~= false end,
+            function(v) p.bagHideEmptyInSidebar = v end, EllesmereUI.L("Also takes empty categories out of the sidebar."))
+        return
+    end
     if key == "view:all" then
         local p = BP()
         Switch(root, EllesmereUI.L("Nest by Expansion"), function() return p.bagNestByExpansion == true end,
@@ -1148,8 +1149,8 @@ local function FillMenu(root, row)
                     -- the setter refreshes the bags itself
                     local e = root:CreateCheckbox(hides and EllesmereUI.L("Show When Empty") or EllesmereUI.L("Hide When Empty"),
                         On, function() ns.SetCategoryEmptyRule(key, not On() and want or nil) end)
-                    e.tip = hides and EllesmereUI.L("Keeps this category in the sidebar while it holds nothing.")
-                        or EllesmereUI.L("Takes this category out of the sidebar while it holds nothing.")
+                    e.tip = hides and EllesmereUI.L("Keeps this category showing while it holds nothing.")
+                        or EllesmereUI.L("Takes this category out while it holds nothing.")
                 end
                 -- off on this character only (its own list): show a category on some characters
                 if CM:CanDisableCategory(c) then
@@ -2040,12 +2041,9 @@ local function ToggleCoin(k)
     Changed()
 end
 
--- a bag type's free slots in the footer (bagFreeSlots, by type key)
-local function ToggleFree(key)
+local function ToggleFree()
     local p = BP()
-    if type(p.bagFreeSlots) ~= "table" then p.bagFreeSlots = {} end
-    p.bagFreeSlots[key] = not p.bagFreeSlots[key] or nil
-    if next(p.bagFreeSlots) == nil then p.bagFreeSlots = nil end
+    p.bagFreeSlots = not ns.FreeSlotsOn() or nil
     Changed()
     Paint()
 end
@@ -2446,7 +2444,7 @@ Paint = function()
             local start = y
             Put(t.label, t.icon, t.on, nil, t.toggle, nil, t.atlas, not t.enabled, k,
                 { fade = drag and drag.key == k, menuKey = t.catKey or (k == "all" and "view:all" or nil), menuName = t.label,
-                  lockTip = EllesmereUI.L("One of All Items, OneBag and MultiBag always stays shown.") })
+                  lockTip = EllesmereUI.L("All Items or All Bags always stays shown.") })
             bagSlots.h[k], bagSlots.at[k] = start - y, -start
         end
         -- the line in the gap it would land in (none where it is now)
@@ -2492,7 +2490,7 @@ Paint = function()
         local was = nRow
         Put(EllesmereUI.L("Hide Empty"), 133633, wp.bagHideEmptyCategories ~= false, nil,
             ns.ToggleHideEmpty, nil, nil, false, nil,
-            { tip = panel.SyncTip("categories", EllesmereUI.L("Takes empty categories out of the sidebar. A category's own Show When Empty or Hide When Empty wins.")) })
+            { menuKey = "cats:empty", tip = panel.SyncTip("categories", EllesmereUI.L("Takes empty categories out of the items. A category's own Show When Empty or Hide When Empty wins.")) })
         -- the bank has no views section: its pinned items' switch and options sit here
         if bank then
             for _, c in ipairs(CM:GetCategories()) do
@@ -2585,12 +2583,9 @@ Paint = function()
         end
     end
 
-    -- the bag types equipped now, each with its free / total slots
-    if ns.FreeSlotTypes and not bank and Section("free", EllesmereUI.L("Free Slots")) then
-        local shown = BP().bagFreeSlots or NO_OPT
-        for _, t in ipairs(ns.FreeSlotTypes()) do
-            Put(t.label, t.icon, shown[t.key] == true, t.free .. " / " .. t.total, function() ToggleFree(t.key) end)
-        end
+    if ns.FreeSlotsOn and not bank and Section("free", EllesmereUI.L("Free Slots")) then
+        Put(EllesmereUI.L("Free Slots"), 133633, ns.FreeSlotsOn(), nil, ToggleFree, nil, nil, false, nil,
+            { tip = EllesmereUI.L("Shows one icon and count per kind of slot in the footer: bags, reagent bag, soul bags and the like.") })
     end
 
     -- wow forever: low reagent warning, dimmed on classes without a use (EUI_Bags_Reagents.lua)

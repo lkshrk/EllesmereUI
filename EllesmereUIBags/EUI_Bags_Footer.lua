@@ -355,15 +355,45 @@ local function PositionBagMoney(inset)
     end
 end
 
-function EUI_Bags:SetItemCount(text)
+function ns.FreeSlotsOn()
+    local v = BP().bagFreeSlots
+    return v == true or (type(v) == "table" and next(v) ~= nil) -- legacy until migration: a map of bag types
+end
+
+local function CapacityCount(used, total, format)
+    if format == "free" then return tostring(total - used) end
+    if format == "free_total" then return (total - used) .. " / " .. total end
+    return used .. " / " .. total
+end
+
+local function TotalText(entries, format)
+    local used, total = 0, 0
+    for _, e in ipairs(entries) do
+        -- a bag of one kind (Soul Bag, Quiver) never held the other items
+        if not e.key:find("^family") then used, total = used + e.used, total + e.total end
+    end
+    if format == "free" then return EllesmereUI.Lf("%d Slots free", total - used) end
+    if format == "free_total" then return EllesmereUI.Lf("%d / %d Slots free", total - used, total) end
+    return EllesmereUI.Lf("%d / %d Slots", used, total)
+end
+
+-- content: a text, or the capacity entries { key, icon, name, used, total }, one per kind of slot
+function EUI_Bags:SetItemCount(content)
     local header, footer = self.Header, self.Footer
+    local text = content
+    if type(content) == "table" then
+        self._capacity = content
+        text = TotalText(content, self._win:Cfg("bagSlotCountFormat"))
+    else
+        self._capacity = nil
+    end
     if self._win:Cfg("bagSlotCountInFooter") == true then
         if not footer.itemCount then
             local count = footer:CreateFontString(nil, "OVERLAY")
             SetBagFont(count, 11)
             count:SetTextColor(header.itemCount:GetTextColor())
             count:SetJustifyH("LEFT")
-            count:SetWordWrap(true)
+            count:SetWordWrap(false)
             footer.itemCount = count
         end
         footer.itemCount:SetText(text)
@@ -483,42 +513,6 @@ local function PaintCurrency(M, fs, icon, quantity, cID, live)
     return w
 end
 
--- the equipped bags by type: { key, label, icon, free, total }, normal bags
--- first. key is the bag item's "class.subclass" ("1.0": normal, the backpack too)
-local GetInstant = C_Item.GetItemInfoInstant
-function ns.FreeSlotTypes()
-    local list, byKey = {}, {}
-    local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
-    for bag = 0, last do
-        local total = C_Container.GetContainerNumSlots(bag) or 0
-        if total > 0 then
-            local key, label, icon = "1.0", EllesmereUI.L("Bags"), 133633
-            if bag > 0 then
-                local inv = C_Container.ContainerIDToInventoryID(bag)
-                local link = inv and GetInventoryItemLink("player", inv)
-                local _, _, subType, _, tex, classID, subClassID
-                if link then _, _, subType, _, tex, classID, subClassID = GetInstant(link) end
-                if classID and not (classID == 1 and subClassID == 0) then
-                    key, label, icon = classID .. "." .. subClassID, subType, tex
-                end
-            end
-            local t = byKey[key]
-            if not t then
-                t = { key = key, label = label, icon = icon, free = 0, total = 0 }
-                byKey[key] = t
-                list[#list + 1] = t
-            end
-            t.free = t.free + (C_Container.GetContainerNumFreeSlots(bag) or 0)
-            t.total = t.total + total
-        end
-    end
-    table.sort(list, function(a, b)
-        if (a.key == "1.0") ~= (b.key == "1.0") then return a.key == "1.0" end
-        return a.key < b.key
-    end)
-    return list
-end
-
 -- live: a currency update (CURRENCY_DISPLAY_UPDATE), where a gain may count up
 local function UpdateCurrencyDisplays(footerWidth, live)
     local pool = EUI_Bags._currencyPool
@@ -601,44 +595,40 @@ local function UpdateCurrencyDisplays(footerWidth, live)
     local currentX = leftOffset
     local currencyLayout = {}
 
-    -- free slots by bag type (bagFreeSlots, by type key), ahead of the
-    -- currencies. not on an alt's bags: theirs aren't known
-    local freeShown = BP().bagFreeSlots
+    -- Free Slots: one icon and count per kind of slot, ahead of the currencies
     local freePool = pool.free
     if freePool then for _, d in ipairs(freePool) do d:Hide(); d._hb:Hide() end end
-    if freeShown and not altQty then
+    local capacity = ns.FreeSlotsOn() and EUI_Bags._capacity
+    if capacity then
         if not freePool then freePool = {}; pool.free = freePool end
-        local n = 0
-        for _, t in ipairs(ns.FreeSlotTypes()) do
-            if freeShown[t.key] then
-                n = n + 1
-                local d = freePool[n]
-                if not d then
-                    d = footer:CreateFontString(nil, "OVERLAY")
-                    SetBagFont(d, 11)
-                    d:SetTextColor(1, 1, 1)
-                    local hb = ns.CreateFrame("Frame", nil, footer)
-                    hb:SetFrameLevel(footer:GetFrameLevel() + 5)
-                    hb:EnableMouse(true)
-                    hb:SetAllPoints(d)
-                    hb:SetScript("OnEnter", function(self)
-                        EUI.ShowWidgetTooltip(self, self._label .. "\n" .. SOFT_GREY
-                            .. EllesmereUI.Lf("%1$d of %2$d slots free", self._free, self._total) .. "|r")
-                    end)
-                    hb:SetScript("OnLeave", function() EUI.HideWidgetTooltip() end)
-                    d._hb = hb
-                    freePool[n] = d
-                end
-                d:SetText("|T" .. tostring(t.icon) .. ":17:17:0:1:64:64:5:59:5:59|t " .. t.free)
-                d._hb._label, d._hb._free, d._hb._total = t.label, t.free, t.total
-                local w = d:GetStringWidth() + padding
-                if currentX + w > leftOffset + availableWidth and currentX > leftOffset then
-                    currentRow = currentRow + 1
-                    currentX = leftOffset
-                end
-                currencyLayout[#currencyLayout + 1] = { fs = d, row = currentRow, x = currentX }
-                currentX = currentX + w
+        local format = W:Cfg("bagSlotCountFormat")
+        for n, e in ipairs(capacity) do
+            local d = freePool[n]
+            if not d then
+                d = footer:CreateFontString(nil, "OVERLAY")
+                SetBagFont(d, 11)
+                d:SetTextColor(1, 1, 1)
+                local hb = ns.CreateFrame("Frame", nil, footer)
+                hb:SetFrameLevel(footer:GetFrameLevel() + 5)
+                hb:EnableMouse(true)
+                hb:SetAllPoints(d)
+                hb:SetScript("OnEnter", function(self)
+                    EUI.ShowWidgetTooltip(self, self._label .. "\n" .. SOFT_GREY
+                        .. EllesmereUI.Lf("%1$d of %2$d slots free", self._free, self._total) .. "|r")
+                end)
+                hb:SetScript("OnLeave", function() EUI.HideWidgetTooltip() end)
+                d._hb = hb
+                freePool[n] = d
             end
+            d:SetText("|T" .. tostring(e.icon) .. ":17:17:0:1:64:64:5:59:5:59|t " .. CapacityCount(e.used, e.total, format))
+            d._hb._label, d._hb._free, d._hb._total = e.name, e.total - e.used, e.total
+            local w = d:GetStringWidth() + padding
+            if currentX + w > leftOffset + availableWidth and currentX > leftOffset then
+                currentRow = currentRow + 1
+                currentX = leftOffset
+            end
+            currencyLayout[#currencyLayout + 1] = { fs = d, row = currentRow, x = currentX }
+            currentX = currentX + w
         end
     end
 

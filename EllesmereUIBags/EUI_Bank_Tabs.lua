@@ -12,11 +12,9 @@ local InCombatLockdown = InCombatLockdown
 local Tabs = {}
 ns.BankTabs = Tabs
 
-local VIEW_SEL = { all = 0, onebag = -1, multibag = -2, tab = -2 }
-function Tabs.ViewSel(win, view)
-    local layout = ns.BankViewLayout(view)
-    if layout == "onebag" and win:Cfg("bankGroupByCategory") == true then layout = "all" end
-    return VIEW_SEL[layout]
+local VIEW_SEL = { all = 0, multibag = -2, tab = -2 }
+function Tabs.ViewSel(view)
+    return VIEW_SEL[ns.BankViewLayout(view)]
 end
 
 -- A tab's used slots, counted once per refresh (ClearUsed)
@@ -57,7 +55,7 @@ function Tabs.SidebarViews(win, list)
                 counts[kind] = n
             end
             list[#list + 1] = {
-                catIdx = Tabs.ViewSel(win, v.id), view = v.id, name = v.label,
+                catIdx = Tabs.ViewSel(v.id), view = v.id, name = v.label,
                 icon = v.icon, count = counts[kind],
             }
         end
@@ -65,7 +63,7 @@ function Tabs.SidebarViews(win, list)
 end
 
 function Tabs.SidebarExtras(win, list)
-    if win:Cfg("bankHideTabsInSidebar") == true and win:Cfg("bankCategorySidebar") == true then return end
+    if win:Cfg("bankHideTabsInSidebar") == true then return end
     for _, kind in ipairs({ "char", "warband" }) do
         local src = win.sources[kind]
         if Tabs.Shown(win, kind) then

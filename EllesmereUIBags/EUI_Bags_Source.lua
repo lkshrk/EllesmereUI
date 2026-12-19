@@ -27,10 +27,6 @@ function BagsSource:SectionLabel(bag, filled, total)
     return ns.BagDisplayName(bag) .. " (" .. filled .. " / " .. total .. ")"
 end
 function BagsSource:SectionName(bag) return ns.BagDisplayName(bag) end
-function BagsSource:OneName() return EllesmereUI.L("Main Bags") end
-function BagsSource:OneLabel(filled, total)
-    return EllesmereUI.Lf("Main Bags (%d / %d)", filled, total)
-end
 function BagsSource:Sort(win)
     return ns.InWindow(win, I.BagsSort)
 end
@@ -40,7 +36,7 @@ function ns.BagsSource()
 end
 ns.BagsSourceProto = BagsSource
 
-local BAG_VIEW_LABELS = { all = "All Items", onebag = "OneBag", multibag = "MultiBag" }
+local BAG_VIEW_LABELS = { all = "All Items", multibag = "All Bags" }
 local views = {}
 for i, id in ipairs(I.BAG_VIEWS) do views[i] = { id = id, label = BAG_VIEW_LABELS[id] } end
 

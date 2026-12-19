@@ -1022,10 +1022,6 @@ end
 local BADGE_SIZES = { 8, 10, 12, 14, 16, 18, 20, 22, 24 }
 local function AddReagentOptions(root)
     local p = BP()
-    Switch(root, EllesmereUI.L("Categorize Reagent Bag Items"),
-        function() return p.bagCategorizeReagents == true end,
-        function(v) p.bagCategorizeReagents = v end,
-        EllesmereUI.L("Files reagent bag items under their normal categories."))
     local badges = ns.BAG_REAGENT_BADGES
     if not badges then return end
     local sub = root:CreateButton(EllesmereUI.L("Reagent Bag Icon"))
@@ -1103,15 +1099,25 @@ local function FillMenu(root, row)
         return
     end
     if key == "view:all" then
-        local p = BP()
-        Switch(root, EllesmereUI.L("Nest by Expansion"), function() return p.bagNestByExpansion == true end,
-            function(v) p.bagNestByExpansion = v end, EllesmereUI.L("Groups each category's items by expansion."))
+        local p = WP()
+        local sub = root:CreateButton(EllesmereUI.L("Group Categories By"))
+        sub.tip = EllesmereUI.L("Splits each category's items under sub-headers. A category or a group can set its own.")
+        local function Is(m) return (ns.GroupBy.Valid(p.bagDefaultGroupBy) or "none") == m end
+        local function Set(m)
+            p.bagDefaultGroupBy = m ~= "none" and m or nil
+            ns.Hold.ReleaseAll()
+            Refresh()
+        end
+        for _, m in ipairs(ns.GroupBy.Modes()) do sub:CreateRadio(ns.GroupBy.Label(m), Is, Set, m) end
+        Switch(root, EllesmereUI.L("Compact Slot Groups"), function() return p.bagCompactArmorySlotGroups == true end,
+            function(v) p.bagCompactArmorySlotGroups = v end, EllesmereUI.L("Places smaller slot groups side by side."))
         return
     end
     do
         root:CreateButton(EllesmereUI.L("Rename"), function() StartRename(key, name) end)
         if group then
             AddColorEntries(root, key, row)
+            ns.InWindow(PanelWin(), ns.AddGroupBy, root, nil, group)
             local first = CM:GetGroupMembers(group)[1]
             if first and ns.AddCategoryMenu then ns.AddCategoryMenu(root, first, true) end
             return
@@ -1150,7 +1156,7 @@ local function FillMenu(root, row)
                         or EllesmereUI.L("Takes this category out while it holds nothing.")
                 end
                 -- off on this character only (its own list): show a category on some characters
-                if CM:CanDisableCategory(c) then
+                if CM:CanHideCategory(c, PanelWin().key) then
                     local function Hidden() return CM:IsHiddenOnCharacter(key) end
                     local h = root:CreateCheckbox(EllesmereUI.L("Hide on This Character"), Hidden, function()
                         CM:SetHiddenOnCharacter(key, not Hidden())
@@ -1178,6 +1184,7 @@ local function FillMenu(root, row)
                     sub:CreateRadio(Tint("ilvl", EllesmereUI.L("Item Level")), Is, Set, "ilvl")
                     sub:CreateRadio(Tint("count", EllesmereUI.L("Stack Size")), Is, Set, "count")
                 end
+                if CM:CanSetGroupBy(c) then ns.InWindow(PanelWin(), ns.AddGroupBy, root, c) end
                 -- item lists and rules: their own block
                 root:CreateDivider()
                 -- item lists: categories items can be filed in (not the catch-all's blacklist)
@@ -1797,6 +1804,8 @@ function RESETS.bags(p)
     p.bagShowPinnedItems, p.bagShowRecentItems = true, EllesmereUI.IS_FOREVER ~= true
 end
 
+local WINDOW_CAT_KEYS = { "bagHideEmptyCategories", "bagHideEmptyInSidebar", "bagDefaultGroupBy", "bagCategoryGroupBy",
+    "bagGroupGroupBy" } -- cleared through WP(): a synced bank writes the bags'
 local OFF_AT_START = { Housing = true, ["Quest Items"] = true }
 
 -- categories: seeded order and groups, and this window's show state as a fresh profile has them
@@ -1825,6 +1834,8 @@ function RESETS.cats(p)
     for name in pairs(p.bagCategoryState) do names[name] = true end
     for name in pairs(OFF_AT_START) do names[name] = true end
     for name in pairs(names) do ns.SetCategoryShownIn(name, winKey, not OFF_AT_START[name]) end
+    local wp = WP()
+    for _, k in ipairs(WINDOW_CAT_KEYS) do wp[k] = nil end
     if not OnBank() then p.bagShowKeyring = nil end
     CM:ForgetHiddenOnCharacters()
     EUI_Bags.InvalidateSetCategories()
@@ -1876,9 +1887,14 @@ function ns.CanResetSection(key) return RESETS[key] ~= nil end
 function ns.AskResetSection(key, name)
     local message = EllesmereUI.Lf("Reset the %1$s section to its default settings?", name or key)
     if key == "cats" then
-        message = message .. "\n\n" .. (OnBank() and EllesmereUI.L("In the bank: which categories show.")
-            or EllesmereUI.L("In the bags: which categories show."))
+        message = message .. "\n\n" .. (OnBank() and EllesmereUI.L("In the bank: Hide Empty, group by and which categories show.")
+            or EllesmereUI.L("In the bags: Hide Empty, group by and which categories show."))
             .. " " .. EllesmereUI.L("In both windows: the category order and groups, and every character's hidden categories.")
+        if FollowsBags("categories") then
+            message = message .. " " .. EllesmereUI.L("The bank follows the Bags' category settings, so the Bags' Hide Empty and group by change too.")
+        elseif not OnBank() and ns.IsBankSynced("categories") then
+            message = message .. " " .. EllesmereUI.L("The bank follows these, so its Hide Empty and group by change too.")
+        end
     end
     EllesmereUI:ShowConfirmPopup({
         title = EllesmereUI.L("Reset to Default"),
@@ -2488,8 +2504,10 @@ Paint = function()
         Put(EllesmereUI.L("Hide Empty"), 133633, wp.bagHideEmptyCategories ~= false, nil,
             ns.ToggleHideEmpty, nil, nil, false, nil,
             { menuKey = "cats:empty", tip = panel.SyncTip("categories", EllesmereUI.L("Takes empty categories out of the items. A category's own Show When Empty or Hide When Empty wins.")) })
-        -- the bank has no views section: its pinned items' switch and options sit here
+        -- the bank has no views section: its pinned items' switch, its group-by default and their options sit here
         if bank then
+            Put(EllesmereUI.L("Group Categories By"), 133633, false, nil, noop, nil, nil, false, nil,
+                { nobox = true, menuKey = "view:all", menuName = EllesmereUI.L("Group Categories By") })
             for _, c in ipairs(CM:GetCategories()) do
                 if c.isPinned then
                     Put(c.name, c.icon or 134400, wp.bagShowPinnedItems ~= false, nil, ns.ToggleShowPinned,
@@ -2530,7 +2548,7 @@ Paint = function()
                         { keep = true, nobox = true, fade = fade, catRow = row, menuKey = "group:" .. row.group,
                           menuName = gname, menuGroup = row.group })
                 else
-                    local can = CM:CanDisableCategory(c) or c.isKeyring
+                    local can = CM:CanHideCategory(c, PanelWin().key) or c.isKeyring
                     local key = c._defaultName
                     local indent = row.member and INDENT or 0
                     Put(c.name, c.icon or 134400, not CM:IsCategoryOff(c, winKey), nil,

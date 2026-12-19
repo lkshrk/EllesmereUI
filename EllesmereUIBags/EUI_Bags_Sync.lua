@@ -15,7 +15,8 @@ ns.SYNC_SECTIONS = {
     { key = "categories", label = "Categories and Grouping", keys = {
         "bagShowPinnedItems", "bagPinnedInOneBag", "bagHidePinnedInCategories", "bagDimPinnedInOneBag",
         "bagHideEmptyCategories", "bagHideEmptyInSidebar", "bagHideAddCategory", "bagSplitSetGearBySet",
-        "bagSetSectionsSeparate", "bagHideSidebarIconsCollapsed", "bagNestByExpansion", "bagHoldLayout",
+        "bagSetSectionsSeparate", "bagHideSidebarIconsCollapsed", "bagHoldLayout",
+        "bagDefaultGroupBy", "bagCategoryGroupBy", "bagGroupGroupBy",
     } },
     { key = "grid", label = "Display (Grid / Compact)", keys = {
         "showItemlevelInBags", "itemlevelUseCustomColor", "itemlevelCustomColor",
@@ -23,11 +24,10 @@ ns.SYNC_SECTIONS = {
     } },
     { key = "list", label = "Display (List)", keys = {
         "bagListGapL", "bagListGapR", "bagListRowHeight", "bagListRoundIcons",
-        "bagListSectionValue", "bagListHideStripes", "bagListSplitArmor", "bagListSplitWeapons",
-        "bagListSplitProfessions",
+        "bagListSectionValue", "bagListHideStripes",
     } },
     { key = "extras", label = "Extras", keys = {
-        "bagMergeDuplicates", "bagArmoryGroupBySlot", "bagCompactArmorySlotGroups", "bagQualityBorder",
+        "bagMergeDuplicates", "bagCompactArmorySlotGroups", "bagQualityBorder",
         "bagDesaturateJunkItems", "bagShowJunkCoin", "bagShowBagsIcon", "bagShowSortIcon",
         "bagShowKeyringIcon", "bagItemIconZoom", "bagSlotCountFormat", "bagSlotCountInFooter",
     } },

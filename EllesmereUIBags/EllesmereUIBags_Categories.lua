@@ -615,6 +615,21 @@ local _classifySpecial
 -- Index -> true for the categories hidden in the window of the running ClassifyAll pass
 local _hiddenIdx
 local function Hidden(i) return _hiddenIdx ~= nil and _hiddenIdx[i] == true end
+-- The first category with cat[key] == value; nil when that one is hidden
+local function FirstShown(cats, key, value)
+    for i, cat in ipairs(cats) do
+        if cat[key] == value then
+            if not Hidden(i) then return i end
+            return nil
+        end
+    end
+end
+-- The Item Set Gear anchor; its set children are isSetGear too and can come first after a drag
+local function SetGearAnchor(cats)
+    for i, cat in ipairs(cats) do
+        if cat.isSetGear and not cat.isEquipSet then return i end
+    end
+end
 -- Split mode is on for the running ClassifyAll pass; the rebuild is defined below
 local _splitPass = false
 local QueueSetCategoryRebuild
@@ -679,14 +694,14 @@ end
 -- bag/slot are needed for C_Container.GetContainerItemQuestInfo; quality is
 -- optional (resolved from the link when nil); owner: the roster key whose
 -- item assignments apply (nil: this character)
-function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, separateReagentBag, owner)
+function CategoryManager:ClassifyItem(itemLink, itemID, bag, slot, quality, owner)
     if not itemLink then return nil end
 
     local cats = self:GetCategories()
     local p = BP()
     local blk = itemID and p.bagCategoryBlock
 
-    if bag == 5 and (separateReagentBag or p.bagCategorizeReagents ~= true) then
+    if bag == 5 then
         for i, cat in ipairs(cats) do
             if cat.isReagentBag then
                 if not Hidden(i) then return i end
@@ -868,7 +883,7 @@ local _claCounts = {}
 local _claHidden = {}
 
 -- src: the window's source; an offline one files by its owner's assignments and reads no live slot.
-function CategoryManager:ClassifyAll(items, separateReagentBag, src, win)
+function CategoryManager:ClassifyAll(items, src, win)
     local offline = src and not src:Live()
     local owner = offline and src:Owner() or nil
     BuildSetGearLookup()
@@ -920,7 +935,7 @@ function CategoryManager:ClassifyAll(items, separateReagentBag, src, win)
             local bag, slot = data.bag, data.slot
             if offline then bag, slot = bag == 5 and 5 or nil, nil end
             local idx = self:ClassifyItem(data.itemLink, data.info.itemID,
-                bag, slot, data.info.quality, separateReagentBag, owner)
+                bag, slot, data.info.quality, owner)
             if stampNames and not offline then
                 local sid = _setGearLookup[data.bag * 1000 + data.slot]
                 data._setName = sid and _setNames[sid] or nil
@@ -1045,6 +1060,7 @@ function CategoryManager:UngroupCategory(catIndex)
     elseif #remaining == 1 then
         -- Only 1 member left, auto-disband
         cats[remaining[1]].groupName = nil
+        self:MoveGroupGroupBy(oldGroup, nil)
     elseif not wasCustom then
         self:RegenerateGroupName(oldGroup)
     end
@@ -1057,6 +1073,7 @@ function CategoryManager:DisbandGroup(groupName)
     for _, cat in ipairs(cats) do
         if cat.groupName == groupName then cat.groupName = nil end
     end
+    self:MoveGroupGroupBy(groupName, nil)
     self:SaveState()
 end
 
@@ -1064,9 +1081,11 @@ end
 function CategoryManager:RenameGroup(oldName, newName)
     if not newName or newName == "" then return end
     local cats = self:GetCategories()
+    local merging = oldName ~= newName and #self:GetGroupMembers(newName) > 0
     for _, cat in ipairs(cats) do
         if cat.groupName == oldName then cat.groupName = newName end
     end
+    self:MoveGroupGroupBy(oldName, not merging and newName or nil)
     self:SaveState()
 end
 
@@ -1208,9 +1227,13 @@ function CategoryManager:DuplicateCustomCategory(catIndex)
     for _, field in ipairs({ "bagCategoryColor", "bagCategorySort", "bagEmptyRule", "bagCategoryRules", "bagCategoryBlock" }) do
         local m = p[field]
         local v = type(m) == "table" and m[from]
-        if v ~= nil then
+        if type(m) == "table" and v ~= nil then
             m[to] = type(v) == "table" and CopyTable(v) or v
         end
+    end
+    for _, win in ipairs({ "bags", "bank" }) do
+        local mode = self:OwnGroupBy(win, cat)
+        if mode then self:SetGroupBy(win, new, nil, mode) end
     end
     ns.SetCategoryShow(new, ns.CategoryShow(cat))
     self:FilingChanged()
@@ -1280,6 +1303,7 @@ function CategoryManager:RemoveCustomCategory(catIndex)
             if type(k) == "string" and k:sub(1, #sub) == sub then collapsed[k] = nil end
         end
     end
+    self:ForgetCategoryGroupBy(key)
 
     self:SaveState()
     return true
@@ -1288,11 +1312,16 @@ end
 -------------------------------------------------------------------------------
 --  Turning off, and icons
 -------------------------------------------------------------------------------
--- The categories that take a Show In setting; Delete hides a default one and removes a user one.
-function CategoryManager:CanDisableCategory(cat)
+-- Whether Visible Categories lists cat in window winKey (nil: any window)
+function CategoryManager:CanHideCategory(cat, winKey)
     if not cat then return false end
-    return not (cat.isCatchAll or cat.isPinned or cat.isRecent or cat.isReagentBag
-        or cat.isSpecialBag or cat.isKeyring or cat.isEquipSet or cat.isVirtual)
+    if winKey == "bank" and (cat.isReagentBag or cat.isSpecialBag) then return false end
+    return not (cat.isCatchAll or cat.isPinned or cat.isRecent or cat.isKeyring or cat.isEquipSet or cat.isVirtual)
+end
+
+-- Delete hides a default one and removes a user one; the bag categories only hide
+function CategoryManager:CanDeleteCategory(cat)
+    return self:CanHideCategory(cat) and not (cat.isReagentBag or cat.isSpecialBag)
 end
 
 -- Hidden in window winKey or on this character; its items go to the next match (ClassifyItem)
@@ -1305,7 +1334,9 @@ function CategoryManager:IsCategoryOff(cat, winKey)
         local win = ns.Windows and ns.Windows[winKey or "bags"]
         if win and win:Cfg("bagSplitSetGearBySet") ~= true then return true end
         key = "Item Set Gear"
-    elseif not self:CanDisableCategory(cat) then
+    elseif winKey == "bank" and (cat.isReagentBag or cat.isSpecialBag) then
+        return true
+    elseif not self:CanHideCategory(cat) then
         return false
     end
     if not ns.CategoryShownIn(key, winKey or "bags") then return true end
@@ -1367,6 +1398,80 @@ function CategoryManager:SetHiddenOnCharacter(key, hidden)
     local t = self:CharHiddenList(hidden)
     if t then t[key] = hidden or nil end
     self:FilingChanged()
+end
+
+-- Group-by, per window; all three keys are in the Categories sync section
+local GB_CAT, GB_GROUP, GB_DEFAULT = "bagCategoryGroupBy", "bagGroupGroupBy", "bagDefaultGroupBy"
+
+local function GroupByWin(win)
+    if type(win) == "table" then return win end
+    return ns.Windows[win or "bags"]
+end
+
+function CategoryManager:CanSetGroupBy(cat)
+    return cat ~= nil and not (cat.isEquipSet or cat.isVirtual or cat.isPinned or cat.isRecent)
+end
+
+-- A category's own setting, or with groupName a group's, in win; nil: Default
+function CategoryManager:OwnGroupBy(win, cat, groupName)
+    win = GroupByWin(win)
+    local map, name
+    if groupName then
+        map, name = win:Cfg(GB_GROUP), groupName
+    elseif cat then
+        map, name = win:Cfg(GB_CAT), cat._defaultName
+    end
+    return type(map) == "table" and ns.GroupBy.Valid(map[name]) or nil
+end
+
+-- What win splits cat's items by: its own setting, its group's, then win's default; nil for none
+function CategoryManager:GroupByFor(win, cat)
+    if not cat or cat.isPinned or cat.isRecent or cat.isVirtual then return nil end
+    win = GroupByWin(win)
+    if cat.isEquipSet then
+        local cats = self:GetCategories()
+        cat = cats[SetGearAnchor(cats)] or cat
+    end
+    local m = self:OwnGroupBy(win, cat)
+    if not m and cat.groupName then m = self:OwnGroupBy(win, nil, cat.groupName) end
+    if not m then m = ns.GroupBy.Valid(win:Cfg(GB_DEFAULT)) end
+    if m == "none" then return nil end
+    return m
+end
+
+-- Sets win's group-by of cat, or with groupName of a group; mode nil: Default
+function CategoryManager:SetGroupBy(win, cat, groupName, mode)
+    if mode ~= nil and not ns.GroupBy.Valid(mode) then return false end
+    local key, name
+    if groupName then
+        key, name = GB_GROUP, groupName
+    elseif self:CanSetGroupBy(cat) then
+        key, name = GB_CAT, cat._defaultName
+    else
+        return false
+    end
+    win = GroupByWin(win)
+    -- a new table every time: the bank's own map never shares the bags'
+    local map, copy = win:Cfg(key), {}
+    if type(map) == "table" then
+        for k, v in pairs(map) do copy[k] = v end
+    end
+    copy[name] = mode
+    win:SetCfg(key, copy)
+    return true
+end
+
+-- fn(map) for the group-by map at key in the bags' profile and in the bank's own values
+local function EachGroupByMap(key, fn)
+    local p = BP()
+    for _, t in ipairs({ p, type(p.bankOverrides) == "table" and p.bankOverrides or _emptyP }) do
+        local map = t[key]
+        if type(map) == "table" then fn(map) end
+    end
+end
+
+function CategoryManager:ForgetCategoryGroupBy(name)
+    EachGroupByMap(GB_CAT, function(map) map[name] = nil end)
 end
 
 -- The first member of a group shown in winKey; nil hides the whole group there.

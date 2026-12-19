@@ -350,15 +350,6 @@ function B.categories(parent, y, ctx)
           S("bagHideAddCategory", v)
           ctx.refresh()
       end })
-    Add({ type="toggle", text=EllesmereUI.IS_FOREVER and "Separate Sets in Bank" or "Separate Sets in Bank & Warbank",
-      tooltip="Off nests the sets under Item Set Gear.",
-      disabled=function() return G("bagSplitSetGearBySet") ~= true end,
-      disabledTooltip="Split Set Gear by Set",
-      getValue=function() return G("bagSetSectionsSeparate") ~= false end,
-      setValue=function(v)
-          S("bagSetSectionsSeparate", v and true or false)
-          ctx.refresh()
-      end }, "bank")
     cells[#cells + 1] = BLANK
 
     -- Category Title Size (also on the Fonts page) | Hide Sidebar Icons When Collapsed
@@ -741,7 +732,7 @@ function B.extras(parent, y, ctx)
         for _, s in ipairs({ "Customization", "Top Bar Icons", "Sort to Bottom", "Gold Tracking and History",
             "Show Coins", "Factions", "Enabled Currencies", "Enabled Categories", "Hide Categories with 0 Items",
             "Show Pinned Items", "Pins per Character", "Show Recent Items", "New Items Only",
-            "Show Picked-Up Amount", "Split Set Gear by Set", "Separate Sets in Bags",
+            "Show Picked-Up Amount", "Item Set Gear", "Split Set Gear by Set", "Separate Sets in Bags",
             "Categorize Reagent Bag Items", "Reagent Bag Icon", "Free Slots", "Hide in Sidebar",
             "Nest by Expansion", "Protect", "Keyring" }) do
             words[#words + 1] = s

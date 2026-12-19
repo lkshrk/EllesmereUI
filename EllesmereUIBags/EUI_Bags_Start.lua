@@ -1059,7 +1059,7 @@ local function StartAddon()
     -- (merged-mode routing stays correct without it -- the lookup rebuilds per
     -- classify pass; the event only serves the split children and name labels).
     function EUI_Bags.UpdateSetEventRegistration()
-        if BP().bagSplitSetGearBySet or ns.AnyWindowCfg("bagShowSetGearName") == true then
+        if ns.AnyWindowCfg("bagSplitSetGearBySet") or ns.AnyWindowCfg("bagShowSetGearName") == true then
             EUI_Bags:RegisterEvent("EQUIPMENT_SETS_CHANGED")
         else
             EUI_Bags:UnregisterEvent("EQUIPMENT_SETS_CHANGED")

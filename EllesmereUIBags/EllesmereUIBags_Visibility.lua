@@ -992,33 +992,30 @@ local function AddPinnedOptions(root)
         end,
         EllesmereUI.L("Each character keeps its own pinned items."))
 end
--- item set gear's switches (they were on the options page)
+-- Item Set Gear: one section, or one per set nested under it or apart; per window
+local SET_LAYOUTS = { { "one", "One Section" }, { "nested", "By Set, Nested" }, { "separate", "By Set, Separate" } }
+function ns.SetGearLayout(p)
+    if p.bagSplitSetGearBySet ~= true then return "one" end
+    return p.bagSetSectionsSeparate == true and "separate" or "nested"
+end
 local function AddSetGearOptions(root)
-    local p = BP()
-    Switch(root, EllesmereUI.L("Split Set Gear by Set"),
-        function() return p.bagSplitSetGearBySet == true end,
-        function(v)
-            p.bagSplitSetGearBySet = v
-            -- the set categories come and go, so the views re-resolve by key
-            if EUI_Bags.InvalidateSetCategories then
-                EUI_Bags.InvalidateSetCategories()
-            else
-                _G.EUI_CategoryManager:OnEquipmentSetsChanged()
-            end
-            if EUI_Bags.UpdateSetEventRegistration then EUI_Bags.UpdateSetEventRegistration() end
-        end,
-        EllesmereUI.L("Gear in several sets goes to the first one."))
-    if p.bagSplitSetGearBySet ~= true then return end
-    if not OnBank() then
-        Switch(root, EllesmereUI.L("Separate Sets in Bags"),
-            function() return p.bagSetSectionsSeparate == true end,
-            function(v) p.bagSetSectionsSeparate = v end)
+    local p = WP()
+    local sub = root:CreateButton(EllesmereUI.L("Item Set Gear"))
+    local function Is(v) return ns.SetGearLayout(p) == v end
+    local function Set(v)
+        p.bagSplitSetGearBySet = v ~= "one"
+        p.bagSetSectionsSeparate = v == "separate"
+        -- the set categories come and go, so the views re-resolve by key
+        if EUI_Bags.InvalidateSetCategories then
+            EUI_Bags.InvalidateSetCategories()
+        else
+            _G.EUI_CategoryManager:OnEquipmentSetsChanged()
+        end
+        if EUI_Bags.UpdateSetEventRegistration then EUI_Bags.UpdateSetEventRegistration() end
+        Refresh()
     end
-    if OnBank() or not ns.IsBankSynced("categories") then
-        Switch(root, EllesmereUI.IS_FOREVER and EllesmereUI.L("Separate Sets in Bank") or EllesmereUI.L("Separate Sets in Bank & Warbank"),
-            function() return ns.BankGet("bagSetSectionsSeparate") ~= false end,
-            function(v) ns.BankSet("bagSetSectionsSeparate", v) end, SyncTip("categories"))
-    end
+    for _, l in ipairs(SET_LAYOUTS) do sub:CreateRadio(EllesmereUI.L(l[2]), Is, Set, l[1]) end
+    sub.tip = EllesmereUI.L("Gear in several sets goes to the first one.")
 end
 
 -- the reagent bag's switches and its items' icon (they were on the options page)

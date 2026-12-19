@@ -356,7 +356,7 @@ end
 
 function ns.FreeSlotsOn()
     local v = BP().bagFreeSlots
-    return v == true or (type(v) == "table" and next(v) ~= nil) -- legacy until migration: a map of bag types
+    return v == true
 end
 
 local function CapacityCount(used, total, format)

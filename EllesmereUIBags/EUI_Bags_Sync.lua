@@ -190,8 +190,6 @@ function ns.CategoryShow(cat)
     local entry = p.bagCategoryState and p.bagCategoryState[name]
     local show = entry and entry.show
     if SHOW_IN[show] then return show end
-    local dc = p.bagDisabledCategories -- legacy until migration
-    if type(dc) == "table" and dc[name] then return "none" end
     return "both"
 end
 
@@ -221,8 +219,6 @@ function ns.SetCategoryShow(cat, value)
         end
         entry.show = value
     end
-    local dc = p.bagDisabledCategories
-    if type(dc) == "table" then dc[name] = nil end
 end
 
 -- Visible Categories: cat's value with it ticked or unticked in one window; the other window keeps its own

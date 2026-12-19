@@ -669,7 +669,9 @@ function B.extras(parent, y, ctx)
             "Show Picked-Up Amount", "Item Set Gear", "Split Set Gear by Set", "Separate Sets in Bags",
             "Group By", "Group Categories By", "Group Gear by Slot", "Split by Type", "Compact Slot Groups",
             "Categorize Reagent Bag Items", "Reagent Bag Icon", "Free Slots", "Hide in Sidebar",
-            "Nest by Expansion", "Protect", "Keyring" }) do
+            "Nest by Expansion", "Protect", "Keyring", "Hide Empty", "Show When Empty", "Hide When Empty",
+            "Hide in This Window", "Hide on This Character", "Sort By", "Rules", "Edit Category", "Priority",
+            "Blacklist", "Whitelist" }) do
             words[#words + 1] = s
             local loc = L(s)
             if loc ~= s then words[#words + 1] = loc end

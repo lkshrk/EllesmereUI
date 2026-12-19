@@ -51,7 +51,6 @@ local BAGS_DEFAULTS = {
         bagSlotCountInFooter  = false,
         itemlevelFontSize     = 12,
         showItemlevelInBags   = true,
-        showUpgradeIndicator  = true,
         bagShowTrackRank      = false,
         itemlevelUseCustomColor = false,
         bagHideEmptyCategories = true,
@@ -104,7 +103,6 @@ local BAGS_DEFAULTS = {
         bagDefaultBagType     = (EllesmereUI.IS_FOREVER == true) and "multibag" or "all",
         bagNestByExpansion    = false,
         bankHideTabsInSidebar = false,
-        bankHideEmptyWhenNested = false,
         bagArmoryGroupBySlot  = false,
         bagCompactArmorySlotGroups = false,
         bagHideAddCategory    = false,
@@ -115,8 +113,6 @@ local BAGS_DEFAULTS = {
         -- bagFrameStrata has no default: unset reads the retired
         -- bagAllowWindowsOverBags (ns.BagFrameStrata)
         bagStackSplitter      = false,
-        detachReagentBag      = false,
-        enhancedBags          = true,
         bagDesaturateJunkItems = false,  -- Junk Item Visuals: grey items and Junk Marker junk, every display
         bagShowJunkCoin       = false,   -- Junk Item Visuals: the coin badge on junk (Grid and Compact)
         bagReagentBadge       = "none",  -- Reagent Bag Icon: badge style key on reagent bag items (Grid, Compact and List), see BAG_REAGENT_BADGES

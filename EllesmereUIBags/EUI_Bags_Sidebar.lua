@@ -1370,11 +1370,9 @@ function ns.SetCategoryEmptyRule(key, rule)
     ns.EachWindowFrame("RefreshInventory")
 end
 
--- whether an empty category leaves the sidebar without a rule of its own:
--- not pinned / recent, nor user-made
+-- whether an empty category leaves without a rule of its own: every one while Hide Empty is on
 function ns.HidesWhenEmpty(cat)
-    if not cat or W:Cfg("bagHideEmptyCategories") == false then return false end
-    return (not cat.noMove or cat.isVirtual) and not cat.isUserCreated
+    return cat ~= nil and W:Cfg("bagHideEmptyCategories") ~= false
 end
 
 -- the same, with its rule

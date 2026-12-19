@@ -722,7 +722,6 @@ function B.extras(parent, y, ctx)
       setValue=function(v)
           S("bagQualityBorder", v and true or false)
           if _G.EUI_Bags and _G.EUI_Bags.RefreshInventory then _G.EUI_Bags:RefreshInventory() end
-          if _G.EUI_BagsReagent and _G.EUI_BagsReagent.RefreshInventory then _G.EUI_BagsReagent:RefreshInventory() end
           if _G.EUI_BagsWindow and _G.EUI_BagsWindow.RefreshBags then _G.EUI_BagsWindow:RefreshBags() end
           BagsNS.RefreshOpenBank()
       end })
@@ -755,7 +754,7 @@ function B.extras(parent, y, ctx)
     end
     Add({ type="button", text="Open Customization",
       disabled=function()
-          return not BagsNS.OpenCustomization or G("enhancedBags") == false
+          return not BagsNS.OpenCustomization
               or (BagsNS.PadUIStandDown and BagsNS.PadUIStandDown()) or false
       end,
       disabledTooltip="EllesmereUI's bags",

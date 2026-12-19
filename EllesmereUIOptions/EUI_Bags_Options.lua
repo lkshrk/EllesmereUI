@@ -232,20 +232,6 @@ local function BuildBankPage(parent, yOffset)
         { type="label", text="" }
     ); y = y - h
 
-    _, h = W:DualRow(parent, y,
-        { type="toggle", text="Hide Empty Slots When Grouped",
-          tooltip="Turn off to keep free slots visible for depositing.",
-          disabled = function() return BagsNS.BankGet("bagDisplayMode") == "list" end,
-          disabledTooltip = "The List View never shows empty slots.",
-          rawTooltip = true,
-          getValue=function() return db.profile.bankHideEmptyWhenNested == true end,
-          setValue=function(v)
-              db.profile.bankHideEmptyWhenNested = v and true or false
-              BagsNS.RefreshOpenBank()
-          end },
-        EllesmereUI.BlankRowCfg()
-    ); y = y - h
-
     -- outside the sync sections: each window keeps its own corner
     _, h = W:SectionHeader(parent, "WINDOW", y); y = y - h
     _, h = W:DualRow(parent, y,

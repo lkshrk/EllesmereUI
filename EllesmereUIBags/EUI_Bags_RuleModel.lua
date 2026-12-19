@@ -29,6 +29,17 @@ function Model.PrioLabels()
     }
 end
 
+-- "default" stands for no setting (nil)
+function Model.GroupByChoices()
+    local GB = ns.GroupBy
+    local values, order = { default = GB.Label(nil), _noLoc = true }, { "default" }
+    for _, m in ipairs(GB.Modes()) do
+        values[m] = GB.Label(m)
+        order[#order + 1] = m
+    end
+    return values, order
+end
+
 local function CopySet(t)
     local out = {}
     if type(t) == "table" then
@@ -39,21 +50,23 @@ local function CopySet(t)
     return out
 end
 
--- seed (new category only): { name, icon }
-function Model.Pending(mgr, key, seed)
+-- seed (new category only): { name, icon }; win: the window whose group-by it edits
+function Model.Pending(mgr, key, seed, win)
     local p
     if key == nil then
         p = { name = seed and seed.name or "", icon = seed and seed.icon or DEFAULT_ICON, rule = "",
-              prio = NewPrio(), block = {}, user = true, prioOK = true }
+              prio = NewPrio(), block = {}, user = true, prioOK = true, gbOK = win ~= nil }
     else
         local idx, cat = mgr:IndexOf(key)
         if not idx then return nil end
         p = { key = key, name = cat.name or "", icon = cat.icon, rule = ns.RuleCats.ShownText(mgr, cat.rule or ""),
               prio = mgr:GetPriority(idx) or NewPrio(), block = CopySet(mgr:BlockedSet(key)),
               user = cat.isUserCreated and true or false, prioOK = ns.RuleCats.CanSetPriority(cat),
-              gv = cat.gv }
+              gv = cat.gv, gbOK = win ~= nil and mgr:CanSetGroupBy(cat) }
+        if p.gbOK then p.groupBy = mgr:OwnGroupBy(win, cat) end
     end
-    p.orig = { name = p.name, icon = p.icon, rule = p.rule, prio = p.prio, block = CopySet(p.block) }
+    p.orig = { name = p.name, icon = p.icon, rule = p.rule, prio = p.prio, block = CopySet(p.block),
+               groupBy = p.groupBy }
     return p
 end
 
@@ -109,7 +122,7 @@ function Model.Check(p)
 end
 
 -- Returns the category key, or nil and the error
-function Model.Commit(mgr, p)
+function Model.Commit(mgr, p, win)
     local ok, err = Model.Check(p)
     if not ok then return nil, err end
     local o, key = p.orig, p.key
@@ -140,6 +153,10 @@ function Model.Commit(mgr, p)
         end
     end
     if p.prioOK and p.prio ~= o.prio then mgr:SetCategoryPriority(key, p.prio) end
+    if p.gbOK and win and p.groupBy ~= o.groupBy then
+        local _, cat = mgr:IndexOf(key)
+        mgr:SetGroupBy(win, cat, nil, p.groupBy)
+    end
     return key
 end
 

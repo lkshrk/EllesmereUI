@@ -416,7 +416,8 @@ end
 local function Save()
     local p, opts, mgr = E.p, E.opts or {}, Mgr()
     if not p or not mgr or ns.CategoryEditBlocked() then return end
-    local key, err = Model.Commit(mgr, p)
+    local regroup = p.gbOK and p.groupBy ~= p.orig.groupBy
+    local key, err = Model.Commit(mgr, p, E.win)
     if not key then
         if err then
             E.errLine:SetText(Model.ErrorText(err, p.rule))
@@ -426,6 +427,9 @@ local function Save()
     end
     local onSave = opts.onSave
     Close()
+    if regroup then
+        ns.Hold.ReleaseAll()
+    end
     ns.EachWindowFrame("RefreshInventory")
     if onSave then onSave(key) end
 end
@@ -472,6 +476,13 @@ local function BuildPriority(popup)
     return BuildDD(popup, PrioLabels(), { 1, 2, 3, 4, 5 },
         function() return E.p and E.p.prio or NewPrio() end,
         function(v) if E.p then E.p.prio = v end end)
+end
+
+local function BuildGroupBy(popup)
+    local values, order = Model.GroupByChoices()
+    return BuildDD(popup, values, order,
+        function() return E.p and E.p.groupBy or "default" end,
+        function(v) if E.p then E.p.groupBy = v ~= "default" and v or nil end end)
 end
 
 local SUG_W, SUG_ROW_H = 240, 20
@@ -734,6 +745,10 @@ local function Build()
         EUI.ShowWidgetTooltip(self, EllesmereUI.L("Higher priority wins. With equal priority, your own categories beat built-in ones, and an older category beats a newer one."))
     end)
     E.prioDD:HookScript("OnLeave", function() EUI.HideWidgetTooltip() end)
+    E.groupByDD = BuildGroupBy(popup)
+    E.groupByDD:SetPoint("RIGHT", popup, "TOPRIGHT", -PAD, -104)
+    E.groupByLbl = Label(popup, EllesmereUI.L("Group By"))
+    E.groupByLbl:SetPoint("RIGHT", E.groupByDD, "LEFT", -8, 0)
 
     E.builtinNote = Label(popup, EllesmereUI.L("Built-in categories match items by fixed rules: only their name, icon, priority and grouping change here."), 12, 0.5)
     E.builtinNote:SetPoint("TOPLEFT", popup, "TOPLEFT", PAD, -134)
@@ -833,7 +848,7 @@ function ns.OpenRuleEditor(catKey, opts)
         EUI:EnsureLoaded()
         if not (EUI.BuildDropdownControl and EUI.BuildVisOptsCBDropdown and EUI.BuildSegmentedControl) then return end
     end
-    local p = Model.Pending(mgr, catKey, opts)
+    local p = Model.Pending(mgr, catKey, opts, curWin)
     if not p then return end
     if not E.dimmer then Build() end
     E.p, E.opts, E.win = p, opts, curWin
@@ -846,6 +861,9 @@ function ns.OpenRuleEditor(catKey, opts)
     E.prioLbl:SetShown(p.prioOK)
     E.prioDD:SetShown(p.prioOK)
     if E.prioDD._refreshLabel then E.prioDD._refreshLabel() end
+    E.groupByLbl:SetShown(p.gbOK)
+    E.groupByDD:SetShown(p.gbOK)
+    if E.groupByDD._refreshLabel then E.groupByDD._refreshLabel() end
     E.ruleArea:SetShown(p.user)
     E.builtinNote:SetShown(not p.user)
     E.mode, E.builderBad = "text", false

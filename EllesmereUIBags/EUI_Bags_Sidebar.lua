@@ -2528,6 +2528,10 @@ local function BuildSidebarButtons(win, categoryCounts, totalCount)
                     end
                 end
                 if self._didDrag then self._didDrag = false; return end
+                if self._catIdx == ns.OFFLINE_BANK_VIEW and win == EUI_Bags and ns.Offline.BankInWindow() then
+                    ns.ToggleSavedBank()
+                    return
+                end
                 if self._isGroupHeader and self._groupName then
                     win.SetSelection(0, self._groupName)
                 else
